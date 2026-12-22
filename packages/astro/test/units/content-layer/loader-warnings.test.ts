@@ -573,4 +573,32 @@ describe('Content Layer - Loader Warnings', () => {
 		assert.ok(!store.get('strictItems', 'missing-priority'));
 		assert.ok(!store.get('strictItems', 'invalid-tags'));
 	});
+
+	it('logs loader errors on config changes and still rejects explicit syncs', async (t) => {
+		const root = createTempDir();
+		t.after(() => fs.rm(root, { recursive: true, force: true }));
+		const logger = new AstroLogger({ level: 'silent', destination: { write: () => true } });
+		const log = t.mock.method(logger, 'error');
+		const failure = new Error('Loader failed');
+		const collections = {
+			posts: defineCollection({
+				loader: async () => {
+					throw failure;
+				},
+			}),
+		};
+		const layer = new ContentLayer({
+			settings: createMinimalSettings(root),
+			logger,
+			store: new MutableDataStore(),
+			contentConfigObserver: createTestConfigObserver(collections),
+		});
+		t.after(() => layer.dispose());
+
+		// The test observer immediately emits a loaded config. Syncs run in order.
+		layer.watchContentConfig();
+		await assert.rejects(layer.sync(), failure);
+		assert.equal(log.mock.callCount(), 1);
+		assert.deepEqual(log.mock.calls[0].arguments, ['content', failure.message]);
+	});
 });

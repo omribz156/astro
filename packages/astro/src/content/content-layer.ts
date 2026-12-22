@@ -169,7 +169,11 @@ export class ContentLayer {
 		this.#unsubscribe?.();
 		this.#unsubscribe = this.#contentConfigObserver.subscribe(async (ctx) => {
 			if (ctx.status === 'loaded' && ctx.config.digest !== this.#lastConfigDigest) {
-				this.sync();
+				try {
+					await this.sync();
+				} catch (err) {
+					this.#logger.error('content', err instanceof Error ? err.message : String(err));
+				}
 			}
 		});
 	}
